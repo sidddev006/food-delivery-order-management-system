@@ -1,8 +1,4 @@
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Scanner;
-import java.util.Set;
+import java.util.*;
 
 public class Main {
     private static final Scanner scanner = new Scanner(System.in);
@@ -74,12 +70,11 @@ public class Main {
 
     private static void handleFindMenuItem(DeliveryPlatform platform) {
         String id = readText("Enter Item ID: ");
-        MenuItem item = platform.findMenuItem(id);
-        if (item == null) {
-            System.out.println("No menu item found with ID: " + id);
-        } else {
-            System.out.println("Found: " + item);
-        }
+        platform.findMenuItem(id).ifPresentOrElse(
+                item -> System.out.println("Found: "+item),
+                    ()-> System.out.println("No menu item found with ID: "+id)
+        );
+
     }
 
     private static void handlePlaceOrder(DeliveryPlatform platform) {
@@ -170,20 +165,20 @@ public class Main {
         System.out.println("\n=== Analytics Dashboard ===");
         System.out.println("Total Delivered Revenue: " + platform.getTotalDeliveredRevenue());
 
-        Map<OrderStatus, Integer> statusCounts = platform.getOrderCountByStatus();
+        Map<OrderStatus, Long> statusCounts = platform.getOrderCountByStatus();
         System.out.println("Order Count by Status:   " + (statusCounts.isEmpty() ? "No orders yet" : statusCounts));
 
         Map<String, Double> revByRest = platform.getRevenueByRestaurant();
         System.out.println("Revenue by Restaurant:   " + (revByRest.isEmpty() ? "No delivered orders yet" : revByRest));
 
-        Order highest = platform.getHighestValueOrder();
-        if (highest == null) {
-            System.out.println("Highest Value Order:     None");
-        } else {
-            System.out.println("Highest Value Order:     " + highest.getOrderId()
-                    + " (" + highest.getCustomerName() + " @ " + highest.getRestaurantName()
-                    + ", Total: " + highest.getTotalAmount() + ", Status: " + highest.getStatus() + ")");
-        }
+        platform.getHighestValueOrder().ifPresentOrElse(
+                highest-> System.out.println("Highest Value Order:     " + highest.getOrderId()
+                        + " (" + highest.getCustomerName() + " @ " + highest.getRestaurantName()
+                        + ", Total: " + highest.getTotalAmount() + ", Status: " + highest.getStatus() + ")"),
+                () -> System.out.println("Highest Value Order:  None")
+
+        );
+
     }
 
     private static void seedSampleMenu(DeliveryPlatform platform) {

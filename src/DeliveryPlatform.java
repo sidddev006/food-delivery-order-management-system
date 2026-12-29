@@ -1,5 +1,5 @@
 import java.util.*;
-import java.util.List;
+import java.util.stream.*;
 
 public class DeliveryPlatform {
     private final Map<String, MenuItem> menuCatalog = new HashMap<>();
@@ -10,10 +10,10 @@ public class DeliveryPlatform {
             throw new IllegalArgumentException("Can't have duplicate item id's");
         menuCatalog.put(item.getItemId(), item);
     }
-    public MenuItem  findMenuItem(String itemId){
-        if(itemId == null)
-            throw new IllegalArgumentException("Item id cannot be null");
-        return menuCatalog.get(itemId);
+    public Optional<MenuItem>  findMenuItem(String itemId){
+        if(itemId == null || itemId.isBlank())
+            throw new IllegalArgumentException("Item id cannot be null or empty");
+        return Optional.ofNullable(menuCatalog.get(itemId));
     }
     public Order placeOrder(String orderId, String customerName, String restaurantName, List<String> itemIds){
         if(orderId == null || orderId.isBlank() || orders.containsKey(orderId))
@@ -22,10 +22,8 @@ public class DeliveryPlatform {
             throw new IllegalArgumentException("Item ids cannot be blank");
         List<MenuItem> resolvedItems = new ArrayList<>();
         for(String id: itemIds){
-            MenuItem menuItem = menuCatalog.get(id);
-            if(menuItem == null){
-                throw new IllegalArgumentException("Unknown item: "+id);
-            }
+            MenuItem menuItem = findMenuItem(id)
+                    .orElseThrow(()-> new IllegalArgumentException("Unknown item: "+id));
             resolvedItems.add(menuItem);
         }
         if(customerName == null || customerName.isBlank())
@@ -45,70 +43,59 @@ public class DeliveryPlatform {
         updateOrderStatus(orderId, OrderStatus.CANCELLED);
     }
     public Set<String> getAllCategories(){
-        Set<String> categories = new TreeSet<>();
-        for(MenuItem item: menuCatalog.values()){
-            categories.add(item.getCategory());
-        }
-        return categories;
+        return menuCatalog.values().stream()
+                .map(MenuItem::getCategory)
+                .collect(Collectors.toCollection(TreeSet::new));
     }
     public List<MenuItem> getVegMenuSortedByPrice(){
-        List<MenuItem> veg = new ArrayList<>();
-        for(MenuItem item: menuCatalog.values()){
-            if(item.isVeg()) veg.add(item);
-        }
-        Collections.sort(veg);
-        return veg;
+        return menuCatalog.values().stream()
+                .filter(MenuItem::isVeg)
+                .sorted()
+                .toList();
     }
     public List<MenuItem> getTopExpensiveItems(int n){
         if(n <= 0)
             throw new IllegalArgumentException("The total items must be positive");
-        List<MenuItem> items = new ArrayList<>(menuCatalog.values());
-        items.sort((a, b) -> Double.compare(b.getPrice(), a.getPrice()));
-        int limit = Math.min(n, items.size());
-        return new ArrayList<>(items.subList(0, limit));
+        return menuCatalog.values()
+                .stream()
+                .sorted(Comparator.comparingDouble(MenuItem::getPrice).reversed())
+                .limit(n)
+                .toList();
     }
     public List<Order> getOrdersByCustomer(String customerName){
         if(customerName == null || customerName.isBlank())
             throw new IllegalArgumentException("Customer name cannot be blank");
-        List<Order> customerOrder = new ArrayList<>();
-        for(Order or: orders.values()){
-            if(or.getCustomerName().equalsIgnoreCase(customerName))
-                customerOrder.add(or);
-        }
-        customerOrder.sort((a, b)-> Double.compare(b.getTotalAmount(), a.getTotalAmount()));
-        return customerOrder;
+        return orders.values()
+                .stream()
+                .filter(order -> customerName.equalsIgnoreCase(order.getCustomerName()))
+                .sorted(Comparator.comparingDouble(Order::getTotalAmount).reversed())
+                .toList();
     }
     public double getTotalDeliveredRevenue(){
-        double total = 0;
-        for(Order or: orders.values()){
-            if(or.getStatus() == OrderStatus.DELIVERED)
-                total += or.getTotalAmount();
-        }
-        return total;
+        return orders.values()
+                .stream()
+                .filter(order -> order.getStatus() == OrderStatus.DELIVERED)
+                .mapToDouble(Order::getTotalAmount)
+                .sum();
     }
-    public Map<OrderStatus, Integer> getOrderCountByStatus(){
-        Map<OrderStatus, Integer> counts = new HashMap<>();
-        for(Order or: orders.values()){
-            counts.put(or.getStatus(), counts.getOrDefault(or.getStatus(),0)+1);
-        }
-        return counts;
+    public Map<OrderStatus, Long> getOrderCountByStatus(){
+        return orders.values()
+                .stream()
+                .collect(Collectors.groupingBy(Order::getStatus , Collectors.counting()));
     }
     public Map<String, Double> getRevenueByRestaurant(){
-        Map<String, Double> revenue = new HashMap<>();
-        for(Order or: orders.values()){
-            if(or.getStatus() == OrderStatus.DELIVERED){
-                revenue.put(or.getRestaurantName(), revenue.getOrDefault(or.getRestaurantName(), 0.0)+ or.getTotalAmount());
-            }
-        }
-        return revenue;
+        return orders.values()
+                .stream()
+                .filter(order -> order.getStatus() == OrderStatus.DELIVERED)
+                .collect(Collectors.groupingBy(
+                        Order::getRestaurantName,
+                        Collectors.summingDouble(Order::getTotalAmount)
+                ));
     }
-    public Order getHighestValueOrder(){
-        Order highest = null;
-        for(Order or: orders.values()){
-            if(or.getStatus() == OrderStatus.CANCELLED) continue;
-            if(highest == null || or.getTotalAmount() > highest.getTotalAmount())
-                highest = or;
-        }
-        return highest;
+    public Optional<Order> getHighestValueOrder(){
+        return orders.values()
+                .stream()
+                .filter(order -> order.getStatus() != OrderStatus.CANCELLED)
+                .max(Comparator.comparingDouble(Order::getTotalAmount));
     }
 }
